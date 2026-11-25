@@ -4,10 +4,6 @@
 // This is the slim TypeScript variant of this implementation:
 // https://github.com/coverslide/node-alea
 
-export const getDefaultSeeds = () => {
-  return ["alea-default-0", "alea-default-1", "alea-default-2"];
-};
-
 const Alea = (...seeds: string[]): (() => number) => {
   const getMash = () => {
     let n = 0xefc8249d;
@@ -33,7 +29,7 @@ const Alea = (...seeds: string[]): (() => number) => {
   const s = [mash(" "), mash(" "), mash(" ")];
   let c = 1;
 
-  seeds = seeds.length > 0 ? seeds : getDefaultSeeds();
+  seeds = seeds.length > 0 ? seeds : ["alea-default-0", "alea-default-1", "alea-default-2"];
 
   seeds.forEach((seed) => {
     s.forEach((_, i) => {

@@ -1,90 +1,117 @@
 export type HexColor = `#${string}`;
-export type PreviewBg = "transparent" | "checker";
-export type PresetName = "sm" | "md" | "lg";
+export type Palette = [HexColor, HexColor, HexColor, HexColor, HexColor];
 
 export type AppParams = {
-  exportSizePx: number;
-  normalEdgeStrength: number;
-  depthEdgeStrength: number;
-  silhouetteOutlineColor: HexColor;
-
   seed: string;
   distortion: number;
   size: number;
 
   toonSteps: number;
   lightIntensity: number;
-  ambientIntensity: number;
   highlightAmount: number;
   highlightOpacity: number;
-  flatShading: boolean;
 
-  rotationSteps: number;
-  previewFps: number;
-
-  palette: [HexColor, HexColor, HexColor, HexColor, HexColor];
+  depthEdgeStrength: number;
+  normalEdgeStrength: number;
+  outlineLightThreshold: number;
+  silhouetteOutlineColor: HexColor;
   outlineShadowColor: HexColor;
   outlineLightColor: HexColor;
-  outlineLightThreshold: number;
 
-  bg: PreviewBg;
+  palette: Palette;
+
+  exportSizePx: number;
+  rotationSteps: number;
+  previewFps: number;
+  /** Preview only: draws the collision circles over the asteroid. */
+  showOverlay: boolean;
 };
 
-export const PARAM_VERSION = 11;
+type KeysOfType<T> = {
+  [K in keyof AppParams]: AppParams[K] extends T ? K : never;
+}[keyof AppParams];
+
+export type NumberKey = KeysOfType<number>;
+export type ColorKey = KeysOfType<HexColor>;
+
+export type NumberRange = { min: number; max: number; step: number };
 
 export const DEFAULT_PARAMS: AppParams = {
-  exportSizePx: 44,
-  normalEdgeStrength: 0,
-  depthEdgeStrength: 1,
-  silhouetteOutlineColor: "#9EB9FF",
-
   seed: "asteroid-0001",
   distortion: 0.85,
   size: 0.85,
 
   toonSteps: 4,
   lightIntensity: 0.9,
-  ambientIntensity: 0.1,
   highlightAmount: 0,
   highlightOpacity: 0,
-  flatShading: false,
 
-  rotationSteps: 24,
-  previewFps: 8,
-
-  // palette: ["#565158", "#6f696f", "#a39ca2", "#cccacf"],
-  palette: ["#767178", "#9f999f", "#b3b0b2", "#cccacf", "#DBD6DA"],
+  depthEdgeStrength: 1,
+  normalEdgeStrength: 0,
+  outlineLightThreshold: 0.3,
+  silhouetteOutlineColor: "#9EB9FF",
   outlineShadowColor: "#1D1C1C",
   outlineLightColor: "#959196",
-  outlineLightThreshold: 0.3,
 
-  bg: "checker",
+  palette: ["#767178", "#9F999F", "#B3B0B2", "#CCCACF", "#DBD6DA"],
+
+  exportSizePx: 44,
+  rotationSteps: 24,
+  previewFps: 8,
+  showOverlay: false,
 };
 
-const common: Partial<AppParams> = {
+// Single source of truth for numeric limits: used by validation and by the UI sliders.
+// Step 1 means integer; every other step rounds to 3 decimals so values stay canonical.
+export const NUMBER_RANGES: Record<NumberKey, NumberRange> = {
+  distortion: { min: 0, max: 5, step: 0.001 },
+  size: { min: 0.4, max: 1.2, step: 0.001 },
+
+  toonSteps: { min: 2, max: 8, step: 1 },
+  lightIntensity: { min: 0, max: 3, step: 0.001 },
+  highlightAmount: { min: 0, max: 1, step: 0.001 },
+  highlightOpacity: { min: 0, max: 1, step: 0.001 },
+
+  depthEdgeStrength: { min: 0, max: 1, step: 0.001 },
+  normalEdgeStrength: { min: 0, max: 1, step: 0.001 },
+  outlineLightThreshold: { min: 0, max: 1, step: 0.001 },
+
+  exportSizePx: { min: 16, max: 256, step: 1 },
+  rotationSteps: { min: 1, max: 256, step: 1 },
+  previewFps: { min: 1, max: 30, step: 1 },
+};
+
+const COLOR_KEYS: ColorKey[] = [
+  "silhouetteOutlineColor",
+  "outlineShadowColor",
+  "outlineLightColor",
+];
+
+/** Params that change the mesh (everything else only touches uniforms). */
+export const GEOMETRY_KEYS: ReadonlySet<keyof AppParams> = new Set([
+  "seed",
+  "distortion",
+  "size",
+]);
+
+export const PRESET_NAMES = ["sm", "md", "lg"] as const;
+export type PresetName = (typeof PRESET_NAMES)[number];
+
+const PRESET_BASE: Partial<AppParams> = {
+  distortion: 1.5,
   size: 0.85,
   toonSteps: 4,
+  lightIntensity: 0.9,
   highlightAmount: 0,
   highlightOpacity: 0,
-  lightIntensity: 0.9,
-  ambientIntensity: 0.1,
 };
 
-export const PRESET_PARAMS: Record<PresetName, Partial<AppParams>> = {
-  sm: {
-    ...common,
-    exportSizePx: 44,
-    distortion: 1.5,
-  },
-  md: {
-    ...common,
-    exportSizePx: 64,
-    distortion: 1.5,
-  },
+export const PRESETS: Record<PresetName, Partial<AppParams>> = {
+  sm: { ...PRESET_BASE, exportSizePx: 44 },
+  md: { ...PRESET_BASE, exportSizePx: 64 },
   lg: {
-    ...common,
+    ...PRESET_BASE,
     exportSizePx: 76,
-    distortion: 1.5,
     lightIntensity: 0.85,
     highlightAmount: 0.066,
     highlightOpacity: 0.115,
@@ -95,178 +122,69 @@ export const PRESET_PARAMS: Record<PresetName, Partial<AppParams>> = {
 const HEX_COLOR_PATTERN = /^#[0-9A-F]{6}$/;
 const CONTROL_CHARS = /[\u0000-\u001F\u007F]/g;
 
-export function sanitizeSeed(
-  raw: unknown,
-  fallback = DEFAULT_PARAMS.seed,
-): string {
-  if (typeof raw !== "string") {
-    return fallback;
-  }
-
+export function sanitizeSeed(raw: unknown): string {
+  if (typeof raw !== "string") return DEFAULT_PARAMS.seed;
   const cleaned = raw.replace(CONTROL_CHARS, "").trim().slice(0, 64);
-  return cleaned.length > 0 ? cleaned : fallback;
+  return cleaned.length > 0 ? cleaned : DEFAULT_PARAMS.seed;
 }
 
-export function normalizeHexColor(raw: unknown, fallback: HexColor): HexColor {
-  if (typeof raw !== "string") {
-    return fallback;
-  }
-
-  const value = raw.trim().toUpperCase();
-  if (!value.startsWith("#")) {
-    return fallback;
-  }
-
+/** Accepts "#rrggbb" or "rrggbb" (share links omit the "#"), returns "#RRGGBB". */
+function normalizeHexColor(raw: unknown, fallback: HexColor): HexColor {
+  if (typeof raw !== "string") return fallback;
+  let value = raw.trim().toUpperCase();
+  if (!value.startsWith("#")) value = `#${value}`;
   return HEX_COLOR_PATTERN.test(value) ? (value as HexColor) : fallback;
 }
 
-function asNumber(raw: unknown): number | undefined {
-  if (typeof raw === "number" && Number.isFinite(raw)) {
-    return raw;
-  }
-  if (typeof raw === "string" && raw.trim().length > 0) {
-    const parsed = Number(raw);
-    if (Number.isFinite(parsed)) {
-      return parsed;
-    }
-  }
-  return undefined;
-}
-
-function clamp(value: number, min: number, max: number): number {
-  return Math.min(max, Math.max(min, value));
-}
-
-function normalizeInt(
+function normalizeNumber(
   raw: unknown,
   fallback: number,
-  min: number,
-  max: number,
+  { min, max, step }: NumberRange,
 ): number {
-  const value = asNumber(raw);
-  if (value === undefined) {
-    return fallback;
-  }
-  return Math.round(clamp(value, min, max));
+  const value =
+    typeof raw === "string" && raw.trim() !== "" ? Number(raw) : raw;
+  if (typeof value !== "number" || !Number.isFinite(value)) return fallback;
+  const clamped = Math.min(max, Math.max(min, value));
+  return step === 1 ? Math.round(clamped) : Math.round(clamped * 1000) / 1000;
 }
 
-function normalizeFloat(
-  raw: unknown,
-  fallback: number,
-  min: number,
-  max: number,
-): number {
-  const value = asNumber(raw);
-  if (value === undefined) {
-    return fallback;
-  }
-  return clamp(value, min, max);
-}
+/**
+ * Turns any untrusted input (localStorage JSON, share link) into valid params.
+ * Unknown keys are dropped, missing or invalid ones fall back to defaults.
+ */
+export function normalizeParams(raw: unknown): AppParams {
+  const source = (raw && typeof raw === "object" ? raw : {}) as Record<
+    string,
+    unknown
+  >;
+  const result = cloneParams(DEFAULT_PARAMS);
 
-export function roundTo3(value: number): number {
-  return Math.round(value * 1000) / 1000;
-}
+  result.seed = sanitizeSeed(source.seed);
 
-function normalizePalette(raw: unknown): AppParams["palette"] {
-  const fallback = DEFAULT_PARAMS.palette;
-
-  if (!Array.isArray(raw)) {
-    return [...fallback] as AppParams["palette"];
+  for (const key of Object.keys(NUMBER_RANGES) as NumberKey[]) {
+    result[key] = normalizeNumber(
+      source[key],
+      DEFAULT_PARAMS[key],
+      NUMBER_RANGES[key],
+    );
   }
 
-  const normalized = fallback.map((color, index) =>
-    normalizeHexColor(raw[index], color),
-  );
-  return normalized as AppParams["palette"];
-}
+  for (const key of COLOR_KEYS) {
+    result[key] = normalizeHexColor(source[key], DEFAULT_PARAMS[key]);
+  }
 
-export function normalizeParams(raw: Partial<AppParams>): AppParams {
-  return {
-    exportSizePx: normalizeInt(
-      raw.exportSizePx,
-      DEFAULT_PARAMS.exportSizePx,
-      16,
-      256,
-    ),
-    normalEdgeStrength: normalizeFloat(
-      raw.normalEdgeStrength,
-      DEFAULT_PARAMS.normalEdgeStrength,
-      0,
-      1,
-    ),
-    depthEdgeStrength: normalizeFloat(
-      raw.depthEdgeStrength,
-      DEFAULT_PARAMS.depthEdgeStrength,
-      0,
-      1,
-    ),
-    silhouetteOutlineColor: normalizeHexColor(
-      raw.silhouetteOutlineColor,
-      DEFAULT_PARAMS.silhouetteOutlineColor,
-    ),
+  const palette = Array.isArray(source.palette) ? source.palette : [];
+  result.palette = DEFAULT_PARAMS.palette.map((color, index) =>
+    normalizeHexColor(palette[index], color),
+  ) as Palette;
 
-    seed: sanitizeSeed(raw.seed, DEFAULT_PARAMS.seed),
-    distortion: normalizeFloat(raw.distortion, DEFAULT_PARAMS.distortion, 0, 5),
-    size: normalizeFloat(raw.size, DEFAULT_PARAMS.size, 0.4, 1.2),
+  // Share links carry booleans as strings.
+  result.showOverlay =
+    source.showOverlay === true || source.showOverlay === "true";
 
-    toonSteps: normalizeInt(raw.toonSteps, DEFAULT_PARAMS.toonSteps, 2, 8),
-    lightIntensity: normalizeFloat(
-      raw.lightIntensity,
-      DEFAULT_PARAMS.lightIntensity,
-      0,
-      3,
-    ),
-    ambientIntensity: normalizeFloat(
-      raw.ambientIntensity,
-      DEFAULT_PARAMS.ambientIntensity,
-      0,
-      1,
-    ),
-    highlightAmount: normalizeFloat(
-      raw.highlightAmount,
-      DEFAULT_PARAMS.highlightAmount,
-      0,
-      1,
-    ),
-    highlightOpacity: normalizeFloat(
-      raw.highlightOpacity,
-      DEFAULT_PARAMS.highlightOpacity,
-      0,
-      1,
-    ),
-    flatShading: raw.flatShading === true,
-
-    rotationSteps: normalizeInt(
-      raw.rotationSteps,
-      DEFAULT_PARAMS.rotationSteps,
-      1,
-      256,
-    ),
-    previewFps: normalizeInt(raw.previewFps, DEFAULT_PARAMS.previewFps, 1, 30),
-
-    palette: normalizePalette(raw.palette),
-    outlineShadowColor: normalizeHexColor(
-      raw.outlineShadowColor,
-      DEFAULT_PARAMS.outlineShadowColor,
-    ),
-    outlineLightColor: normalizeHexColor(
-      raw.outlineLightColor,
-      DEFAULT_PARAMS.outlineLightColor,
-    ),
-    outlineLightThreshold: normalizeFloat(
-      raw.outlineLightThreshold,
-      DEFAULT_PARAMS.outlineLightThreshold,
-      0,
-      1,
-    ),
-
-    bg: raw.bg === "transparent" ? "transparent" : "checker",
-  };
+  return result;
 }
 
 export function cloneParams(params: AppParams): AppParams {
-  return {
-    ...params,
-    palette: [...params.palette] as AppParams["palette"],
-  };
+  return { ...params, palette: [...params.palette] };
 }

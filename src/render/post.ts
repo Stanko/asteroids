@@ -13,7 +13,25 @@ import {
   Camera,
 } from 'three';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
+import type { AppParams } from '../params';
 
+type OutlineParams = Pick<
+  AppParams,
+  | 'normalEdgeStrength'
+  | 'depthEdgeStrength'
+  | 'silhouetteOutlineColor'
+  | 'outlineShadowColor'
+  | 'outlineLightColor'
+  | 'outlineLightThreshold'
+>;
+
+/**
+ * Pixel-art post-processing modeled on three.js' RenderPixelatedPass
+ * (examples/webgl_postprocessing_pixel): the scene is rendered at low resolution
+ * (canvas / pixelSize), edges are detected from depth + normals, and the result is
+ * upscaled with nearest filtering. A silhouette outline is added on transparent
+ * pixels that touch the asteroid.
+ */
 export class PixelArtPipeline {
   private readonly normalMaterial: MeshNormalMaterial;
   private readonly beautyRenderTarget: WebGLRenderTarget;
@@ -63,7 +81,7 @@ export class PixelArtPipeline {
     );
   }
 
-  getConfig(): { width: number; height: number; pixelSize: number } {
+  getSize(): { width: number; height: number; pixelSize: number } {
     return {
       width: this.resolution.x,
       height: this.resolution.y,
@@ -71,19 +89,14 @@ export class PixelArtPipeline {
     };
   }
 
-  setEdgeStrengths(normalEdgeStrength: number, depthEdgeStrength: number): void {
-    this.compositeMaterial.uniforms.normalEdgeStrength.value = Math.min(1, Math.max(0, normalEdgeStrength));
-    this.compositeMaterial.uniforms.depthEdgeStrength.value = Math.min(1, Math.max(0, depthEdgeStrength));
-  }
-
-  setSilhouetteOutlineColor(color: Color): void {
-    this.compositeMaterial.uniforms.silhouetteOutlineColor.value.copy(color);
-  }
-
-  setOutlineStyle(shadowColor: Color, lightColor: Color, threshold: number): void {
-    this.compositeMaterial.uniforms.outlineShadowColor.value.copy(shadowColor);
-    this.compositeMaterial.uniforms.outlineLightColor.value.copy(lightColor);
-    this.compositeMaterial.uniforms.outlineLightThreshold.value = Math.min(1, Math.max(0, threshold));
+  setParams(params: OutlineParams): void {
+    const { uniforms } = this.compositeMaterial;
+    uniforms.normalEdgeStrength.value = params.normalEdgeStrength;
+    uniforms.depthEdgeStrength.value = params.depthEdgeStrength;
+    uniforms.silhouetteOutlineColor.value.set(params.silhouetteOutlineColor);
+    uniforms.outlineShadowColor.value.set(params.outlineShadowColor);
+    uniforms.outlineLightColor.value.set(params.outlineLightColor);
+    uniforms.outlineLightThreshold.value = params.outlineLightThreshold;
   }
 
   render(
@@ -114,14 +127,6 @@ export class PixelArtPipeline {
     renderer.clear();
     this.fsQuad.render(renderer);
   }
-
-  dispose(): void {
-    this.normalMaterial.dispose();
-    this.beautyRenderTarget.dispose();
-    this.normalRenderTarget.dispose();
-    this.compositeMaterial.dispose();
-    this.fsQuad.dispose();
-  }
 }
 
 function createCompositeMaterial(): ShaderMaterial {
@@ -133,10 +138,10 @@ function createCompositeMaterial(): ShaderMaterial {
       resolution: { value: new Vector4(1, 1, 1, 1) },
       normalEdgeStrength: { value: 1 },
       depthEdgeStrength: { value: 1 },
-      silhouetteOutlineColor: { value: new Color('#5F6DDA') },
-      outlineShadowColor: { value: new Color('#141219') },
-      outlineLightColor: { value: new Color('#5A5961') },
-      outlineLightThreshold: { value: 0.58 },
+      silhouetteOutlineColor: { value: new Color() },
+      outlineShadowColor: { value: new Color() },
+      outlineLightColor: { value: new Color() },
+      outlineLightThreshold: { value: 0.5 },
     },
     vertexShader: /* glsl */ `
       varying vec2 vUv;

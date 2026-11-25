@@ -1,26 +1,25 @@
 import { Color, ShaderMaterial, Vector3 } from "three";
 import type { AppParams } from "../params";
 
-export type PaletteToonMaterial = ShaderMaterial;
+type ShadingParams = Pick<
+  AppParams,
+  "palette" | "toonSteps" | "lightIntensity" | "highlightAmount" | "highlightOpacity"
+>;
 
-export function createPaletteToonMaterial(
-  params: AppParams,
-  lightDirection: Vector3,
-): PaletteToonMaterial {
-  const material = new ShaderMaterial({
+// Fixed ambient term added to diffuse before quantizing. It used to be a param
+// (default 0.1); keeping the same value keeps existing sprites identical.
+const AMBIENT = 0.1;
+
+export function createPaletteToonMaterial(lightDirection: Vector3): ShaderMaterial {
+  return new ShaderMaterial({
     name: "PaletteToonMaterial",
     uniforms: {
-      uPalette0: { value: new Color(params.palette[0]) },
-      uPalette1: { value: new Color(params.palette[1]) },
-      uPalette2: { value: new Color(params.palette[2]) },
-      uPalette3: { value: new Color(params.palette[3]) },
-      uPalette4: { value: new Color(params.palette[4]) },
-      uToonSteps: { value: params.toonSteps },
+      uPalette: { value: Array.from({ length: 5 }, () => new Color()) },
+      uToonSteps: { value: 4 },
       uLightDir: { value: lightDirection.clone().normalize() },
-      uLightIntensity: { value: params.lightIntensity },
-      uAmbientIntensity: { value: params.ambientIntensity },
-      uHighlightAmount: { value: params.highlightAmount },
-      uHighlightOpacity: { value: params.highlightOpacity },
+      uLightIntensity: { value: 1 },
+      uHighlightAmount: { value: 0 },
+      uHighlightOpacity: { value: 0 },
     },
     vertexShader: /* glsl */ `
       varying vec3 vWorldNormal;
@@ -31,82 +30,45 @@ export function createPaletteToonMaterial(
       }
     `,
     fragmentShader: /* glsl */ `
-      uniform vec3 uPalette0;
-      uniform vec3 uPalette1;
-      uniform vec3 uPalette2;
-      uniform vec3 uPalette3;
-      uniform vec3 uPalette4;
+      uniform vec3 uPalette[5];
       uniform float uToonSteps;
       uniform vec3 uLightDir;
       uniform float uLightIntensity;
-      uniform float uAmbientIntensity;
       uniform float uHighlightAmount;
       uniform float uHighlightOpacity;
 
       varying vec3 vWorldNormal;
 
-      vec3 paletteLookup(float idx) {
-        if (idx < 0.5) {
-          return uPalette0;
-        }
-        if (idx < 1.5) {
-          return uPalette1;
-        }
-        if (idx < 2.5) {
-          return uPalette2;
-        }
-        if (idx < 3.5) {
-          return uPalette3;
-        }
-        return uPalette4;
-      }
-
       void main() {
         vec3 n = normalize(vWorldNormal);
-        vec3 l = normalize(uLightDir);
+        float diffuse = max(dot(n, uLightDir), 0.0);
+        float lit = clamp(${AMBIENT.toFixed(3)} + diffuse * uLightIntensity, 0.0, 1.0);
 
-        float diffuse = max(dot(n, l), 0.0);
-        float lit = clamp(uAmbientIntensity + diffuse * uLightIntensity, 0.0, 1.0);
-
+        // Quantize combined lighting into toon bands, then map bands onto the 5 colors.
         float steps = max(uToonSteps, 2.0);
-        float bucket = floor(lit * steps);
-        bucket = min(bucket, steps - 1.0);
-        float bucket01 = bucket / (steps - 1.0);
+        float bucket = min(floor(lit * steps), steps - 1.0);
+        int paletteIndex = int(floor(bucket / (steps - 1.0) * 4.999));
+        vec3 toonColor = uPalette[paletteIndex];
 
-        float paletteIndex = floor(clamp(bucket01, 0.0, 1.0) * 4.999);
-        vec3 toonColor = paletteLookup(paletteIndex);
+        // Discrete highlight: binary mask, only inside the brightest toon band.
         float highlightThreshold = mix(1.001, 0.82, clamp(uHighlightAmount, 0.0, 1.0));
-        float highlightMask = step(highlightThreshold, diffuse);
-        // Keep highlight discrete: binary mask on only the brightest toon band.
-        highlightMask *= step(steps - 1.0 - 0.001, bucket);
+        float highlightMask = step(highlightThreshold, diffuse) * step(steps - 1.001, bucket);
         float highlightBlend = highlightMask * clamp(uHighlightOpacity, 0.0, 1.0);
-        vec3 finalColor = mix(toonColor, vec3(1.0), highlightBlend);
 
-        gl_FragColor = vec4(finalColor, 1.0);
+        gl_FragColor = vec4(mix(toonColor, vec3(1.0), highlightBlend), 1.0);
       }
     `,
-    transparent: false,
-    depthWrite: true,
-    depthTest: true,
   });
-
-  return material;
 }
 
 export function updatePaletteToonMaterial(
-  material: PaletteToonMaterial,
-  params: AppParams,
-  lightDirection: Vector3,
+  material: ShaderMaterial,
+  params: ShadingParams,
 ): void {
-  material.uniforms.uPalette0.value.set(params.palette[0]);
-  material.uniforms.uPalette1.value.set(params.palette[1]);
-  material.uniforms.uPalette2.value.set(params.palette[2]);
-  material.uniforms.uPalette3.value.set(params.palette[3]);
-  material.uniforms.uPalette4.value.set(params.palette[4]);
-  material.uniforms.uToonSteps.value = params.toonSteps;
-  material.uniforms.uLightDir.value.copy(lightDirection).normalize();
-  material.uniforms.uLightIntensity.value = params.lightIntensity;
-  material.uniforms.uAmbientIntensity.value = params.ambientIntensity;
-  material.uniforms.uHighlightAmount.value = params.highlightAmount;
-  material.uniforms.uHighlightOpacity.value = params.highlightOpacity;
+  const { uniforms } = material;
+  params.palette.forEach((hex, i) => uniforms.uPalette.value[i].set(hex));
+  uniforms.uToonSteps.value = params.toonSteps;
+  uniforms.uLightIntensity.value = params.lightIntensity;
+  uniforms.uHighlightAmount.value = params.highlightAmount;
+  uniforms.uHighlightOpacity.value = params.highlightOpacity;
 }

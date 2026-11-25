@@ -1,10 +1,4 @@
-import Alea from '../utils/alea';
-
 export type RandomFn = () => number;
-
-export function createSeededRandom(seed: string): RandomFn {
-  return Alea(seed);
-}
 
 const PERMUTATION_SIZE = 256;
 

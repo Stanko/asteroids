@@ -1,8 +1,10 @@
 import { BufferAttribute, BufferGeometry, IcosahedronGeometry, Vector3 } from 'three';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { PerlinNoise3D, createSeededRandom } from './noise';
+import Alea from '../utils/alea';
+import { PerlinNoise3D } from './noise';
 
-export const EXPORT_BOX_SIZE = 2;
+// The asteroid's bounding sphere is scaled to fit this box (times `size`), in world units.
+const FIT_BOX_SIZE = 2;
 const FIT_SAFETY = 0.95;
 const BASE_RADIUS = 0.92;
 const SUBDIVISIONS = 5;
@@ -20,7 +22,8 @@ type AsteroidGeometryOptions = {
 };
 
 export function generateAsteroidGeometry(options: AsteroidGeometryOptions): BufferGeometry {
-  const random = createSeededRandom(options.seed);
+  // All randomness comes from the seeded Alea RNG so the same seed gives the same mesh.
+  const random = Alea(options.seed);
   const noise = new PerlinNoise3D(random);
 
   const geometry = new IcosahedronGeometry(BASE_RADIUS, SUBDIVISIONS);
@@ -154,7 +157,7 @@ function autoCenterAndFit(geometry: BufferGeometry, size: number): void {
   geometry.computeBoundingSphere();
   const radius = geometry.boundingSphere?.radius ?? 1;
 
-  const targetRadius = (EXPORT_BOX_SIZE * 0.5) * FIT_SAFETY * size;
+  const targetRadius = (FIT_BOX_SIZE * 0.5) * FIT_SAFETY * size;
   const scale = radius > 0 ? targetRadius / radius : 1;
 
   for (let i = 0; i < position.count; i += 1) {
