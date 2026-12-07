@@ -1,5 +1,6 @@
 import { Color, ShaderMaterial, Vector3 } from "three";
 import type { AppParams } from "../params";
+import { setUniformColor } from "./color";
 
 type ShadingParams = Pick<
   AppParams,
@@ -66,7 +67,7 @@ export function updatePaletteToonMaterial(
   params: ShadingParams,
 ): void {
   const { uniforms } = material;
-  params.palette.forEach((hex, i) => uniforms.uPalette.value[i].set(hex));
+  params.palette.forEach((hex, i) => setUniformColor(uniforms.uPalette.value[i], hex));
   uniforms.uToonSteps.value = params.toonSteps;
   uniforms.uLightIntensity.value = params.lightIntensity;
   uniforms.uHighlightAmount.value = params.highlightAmount;

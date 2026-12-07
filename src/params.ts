@@ -49,11 +49,14 @@ export const DEFAULT_PARAMS: AppParams = {
   depthEdgeStrength: 1,
   normalEdgeStrength: 0,
   outlineLightThreshold: 0.3,
-  silhouetteOutlineColor: "#9EB9FF",
-  outlineShadowColor: "#1D1C1C",
-  outlineLightColor: "#959196",
+  // The colors the sprites always had. Before colors were passed through unchanged,
+  // the defaults read lighter (#9EB9FF, #1D1C1C, #959196, #767178, #9F999F, #B3B0B2,
+  // #CCCACF, #DBD6DA) but rendered as these.
+  silhouetteOutlineColor: "#577CFF",
+  outlineShadowColor: "#030303",
+  outlineLightColor: "#4D484E",
 
-  palette: ["#767178", "#9F999F", "#B3B0B2", "#CCCACF", "#DBD6DA"],
+  palette: ["#2E2A30", "#585158", "#736F72", "#9A979F", "#B5ABB3"],
 
   exportSizePx: 44,
   rotationSteps: 24,

@@ -14,6 +14,7 @@ import {
 } from 'three';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import type { AppParams } from '../params';
+import { setUniformColor } from './color';
 
 type OutlineParams = Pick<
   AppParams,
@@ -93,9 +94,9 @@ export class PixelArtPipeline {
     const { uniforms } = this.compositeMaterial;
     uniforms.normalEdgeStrength.value = params.normalEdgeStrength;
     uniforms.depthEdgeStrength.value = params.depthEdgeStrength;
-    uniforms.silhouetteOutlineColor.value.set(params.silhouetteOutlineColor);
-    uniforms.outlineShadowColor.value.set(params.outlineShadowColor);
-    uniforms.outlineLightColor.value.set(params.outlineLightColor);
+    setUniformColor(uniforms.silhouetteOutlineColor.value, params.silhouetteOutlineColor);
+    setUniformColor(uniforms.outlineShadowColor.value, params.outlineShadowColor);
+    setUniformColor(uniforms.outlineLightColor.value, params.outlineLightColor);
     uniforms.outlineLightThreshold.value = params.outlineLightThreshold;
   }
 
